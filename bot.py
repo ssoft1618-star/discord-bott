@@ -71,12 +71,23 @@ async def record(ctx):
     channel = ctx.author.voice.channel
     await ctx.defer()
 
-    try:
-        vc = await channel.connect(timeout=30, reconnect=True)
-    except Exception as e:
-        await ctx.respond(f"Не удалось подключиться: {e}")
-        return
+    # --- ИСПРАВЛЕНИЕ: Работа с существующим подключением ---
+    existing_vc = ctx.guild.voice_client
 
+    if existing_vc and existing_vc.is_connected():
+        if existing_vc.channel == channel:
+            vc = existing_vc
+        else:
+            await existing_vc.move_to(channel)
+            vc = existing_vc
+    else:
+        try:
+            vc = await channel.connect(timeout=30, reconnect=True)
+        except Exception as e:
+            await ctx.respond(f"Не удалось подключиться: {e}")
+            return
+
+    # --- ИСПРАВЛЕНИЕ: Убрано is_ready(), оставлено is_connected() ---
     # Ждём реального UDP-подключения до 15 секунд
     for _ in range(30):
         if vc.is_connected():
