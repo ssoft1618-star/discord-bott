@@ -79,7 +79,7 @@ async def record(ctx):
 
     # Ждём реального UDP-подключения до 15 секунд
     for _ in range(30):
-        if vc.is_connected() and vc.is_ready():
+        if vc.is_connected():
             break
         await asyncio.sleep(0.5)
     else:
