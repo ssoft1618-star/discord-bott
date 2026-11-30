@@ -69,9 +69,11 @@ async def record(ctx):
         return
 
     channel = ctx.author.voice.channel
-    await ctx.defer()
+    
+    # Отправляем первичный ответ, чтобы Discord не выдал "Приложение не отвечает"
+    await ctx.respond("⏳ Подключаюсь к каналу...")
 
-    # --- ИСПРАВЛЕНИЕ: Работа с существующим подключением ---
+    # --- Обработка существующего подключения ---
     existing_vc = ctx.guild.voice_client
 
     if existing_vc and existing_vc.is_connected():
@@ -82,21 +84,11 @@ async def record(ctx):
             vc = existing_vc
     else:
         try:
-            vc = await channel.connect(timeout=30, reconnect=True)
+            # Таймаут 10 секунд, чтобы не висеть вечно
+            vc = await channel.connect(timeout=10.0, reconnect=True)
         except Exception as e:
-            await ctx.respond(f"Не удалось подключиться: {e}")
+            await ctx.edit(content=f"❌ Не удалось подключиться: {e}")
             return
-
-    # --- ИСПРАВЛЕНИЕ: Убрано is_ready(), оставлено is_connected() ---
-    # Ждём реального UDP-подключения до 15 секунд
-    for _ in range(30):
-        if vc.is_connected():
-            break
-        await asyncio.sleep(0.5)
-    else:
-        await vc.disconnect(force=True)
-        await ctx.respond("⚠️ Голосовое соединение не установилось.")
-        return
 
     # Уведомление участников
     embed = discord.Embed(
@@ -106,6 +98,7 @@ async def record(ctx):
     )
     await channel.send(embed=embed)
 
+    # Начинаем запись
     sink = WaveSink()
     vc.start_recording(
         sink,
@@ -119,7 +112,9 @@ async def record(ctx):
         "vc": vc,
         "channel_id": ctx.channel.id,
     }
-    await ctx.respond(f"✅ Запись начата. Участников в канале: {len(channel.members)}.")
+    
+    # Редактируем первичный ответ на успешный
+    await ctx.edit(content=f"✅ Запись начата. Участников в канале: {len(channel.members)}.")
 
 
 @bot.slash_command(name="stop", description="Завершить обзвон и сохранить запись")
@@ -135,6 +130,8 @@ async def stop(ctx):
         await ctx.respond("Остановить может только создатель или администратор.", ephemeral=True)
         return
 
+    await ctx.respond("⏹ Останавливаю запись и сохраняю файлы...")
+
     vc = session["vc"]
     sessions.pop(guild_id, None)
 
@@ -142,8 +139,6 @@ async def stop(ctx):
         vc.stop_recording()  # после этого сработает after_recording
     if vc.is_connected():
         await vc.disconnect(force=True)
-
-    await ctx.respond("⏹ Сессия завершена, обрабатываю запись...")
 
 
 @bot.slash_command(name="pause", description="Поставить запись на паузу")
@@ -166,4 +161,4 @@ async def resume(ctx):
     await ctx.respond("▶️ Запись продолжена.")
 
 
-bot.run(TOKEN)
+bot.run(TOKEN)     
